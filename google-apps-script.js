@@ -650,3 +650,83 @@ function buildLaunchEmailHtml(firstName, poster1, poster2) {
 </body>
 </html>`;
 }
+
+// ─────────────────────────────────────────────
+// sendTestNewsletter — preview upcoming newsletter, sends only to Josh
+// ─────────────────────────────────────────────
+function sendTestNewsletter() {
+    const spreadsheet = SpreadsheetApp.openById(SHEET_ID);
+
+    const now = new Date();
+    const currentMonthName = now.toLocaleString('en-US', { month: 'long' });
+    const currentYear = now.getFullYear();
+
+    // Read current month's movies (preview of upcoming newsletter)
+    const yearSheet = spreadsheet.getSheetByName(currentYear.toString());
+    const monthMovies = [];
+
+    if (yearSheet) {
+        const rows = yearSheet.getDataRange().getValues().slice(1);
+        rows.forEach(row => {
+            if (!row[0]) return;
+            const dateAdded = row[3] ? new Date(row[3]) : null;
+            const inCurrentMonth = dateAdded &&
+                dateAdded.getMonth() === now.getMonth() &&
+                dateAdded.getFullYear() === currentYear;
+
+            if (!dateAdded || inCurrentMonth) {
+                monthMovies.push({
+                    title: row[0].toString().trim(),
+                    score: parseInt(row[1]) || 0,
+                    notes: row[2] ? row[2].toString().trim() : '',
+                    requestedBy: row[4] ? row[4].toString().trim() : ''
+                });
+            }
+        });
+    }
+
+    // Split requested movies out
+    const requestedMovies = monthMovies.filter(m => m.requestedBy);
+    const nonRequestedMovies = monthMovies.filter(m => !m.requestedBy);
+
+    const hotMovies  = nonRequestedMovies.filter(m => m.score === 2);
+    const goodMovies = nonRequestedMovies.filter(m => m.score === 1);
+    const mehMovies  = nonRequestedMovies.filter(m => m.score === 0);
+    const badMovies  = nonRequestedMovies.filter(m => m.score === -1);
+    const netScore   = monthMovies.reduce((sum, m) => sum + m.score, 0);
+
+    // Fetch posters
+    const posterCache = {};
+    [...hotMovies, ...badMovies, ...requestedMovies].forEach(m => {
+        if (!posterCache[m.title]) {
+            posterCache[m.title] = fetchTmdbPoster(m.title);
+        }
+    });
+
+    // Pull new features
+    const newFeatures = getNewFeatures(spreadsheet);
+
+    const html = buildEmailHtml({
+        firstName: 'Josh',
+        prevMonthName: currentMonthName,
+        prevMonthYear: currentYear,
+        monthMovies,
+        requestedMovies,
+        hotMovies,
+        goodMovies,
+        mehMovies,
+        badMovies,
+        netScore,
+        posterCache,
+        newFeatures
+    });
+
+    GmailApp.sendEmail(
+        'josh.kaltenbronn@gmail.com',
+        `TEST PREVIEW — The Joshening - ${currentMonthName} Edition`,
+        '',
+        { htmlBody: html, name: "Just Joshin' at the Movies" }
+    );
+
+    Logger.log(`Test preview sent to josh.kaltenbronn@gmail.com — ${monthMovies.length} movies, ${requestedMovies.length} requested`);
+}
