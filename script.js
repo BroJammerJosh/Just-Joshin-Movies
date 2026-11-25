@@ -568,6 +568,7 @@ class MovieTracker {
                                     <div class="movie-title-group">
                                         <div class="movie-title">${this.escapeHtml(displayTitle)}<button class="synopsis-btn" data-title="${this.escapeHtml(movie.title)}" aria-label="What is this movie?" title="What the hell is this movie?">?</button></div>
                                         ${movie.notes ? `<div class="movie-notes">${this.escapeHtml(movie.notes)}</div>` : ''}
+                                        ${movie.requestedBy ? `<div class="movie-requested-by">Requested by ${this.escapeHtml(movie.requestedBy)}</div>` : ''}
                                     </div>
                                 </div>
                                 <div class="col-score">

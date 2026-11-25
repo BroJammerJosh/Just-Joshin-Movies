@@ -215,7 +215,8 @@ function doGet(e) {
                         notes: row[2] ? row[2].toString().trim() : '',
                         year: year,
                         date: `${year}-01-01`,
-                        dateAdded: row[3] ? row[3].toString() : ''
+                        dateAdded: row[3] ? row[3].toString() : '',
+                        requestedBy: row[4] ? row[4].toString().trim() : ''
                     };
                 }).filter(movie => movie && movie.title);
 
@@ -276,27 +277,31 @@ function sendMonthlyNewsletter() {
                 dateAdded.getMonth() === prevMonth.getMonth() &&
                 dateAdded.getFullYear() === prevMonthYear;
 
-            // Include if dateAdded matches last month, or if no dateAdded tracked yet
             if (!dateAdded || inPrevMonth) {
                 monthMovies.push({
                     title: row[0].toString().trim(),
                     score: parseInt(row[1]) || 0,
-                    notes: row[2] ? row[2].toString().trim() : ''
+                    notes: row[2] ? row[2].toString().trim() : '',
+                    requestedBy: row[4] ? row[4].toString().trim() : ''
                 });
             }
         });
     }
 
-    // Categorize
-    const hotMovies   = monthMovies.filter(m => m.score === 2);
-    const goodMovies  = monthMovies.filter(m => m.score === 1);
-    const mehMovies   = monthMovies.filter(m => m.score === 0);
-    const badMovies   = monthMovies.filter(m => m.score === -1);
-    const netScore    = monthMovies.reduce((sum, m) => sum + m.score, 0);
+    // Split requested movies out — they appear in their own section and not in the score sections
+    const requestedMovies = monthMovies.filter(m => m.requestedBy);
+    const nonRequestedMovies = monthMovies.filter(m => !m.requestedBy);
 
-    // Fetch posters from TMDB for hot and bad movies
+    // Categorize non-requested movies only
+    const hotMovies  = nonRequestedMovies.filter(m => m.score === 2);
+    const goodMovies = nonRequestedMovies.filter(m => m.score === 1);
+    const mehMovies  = nonRequestedMovies.filter(m => m.score === 0);
+    const badMovies  = nonRequestedMovies.filter(m => m.score === -1);
+    const netScore   = monthMovies.reduce((sum, m) => sum + m.score, 0);
+
+    // Fetch posters for hot, bad, and requested movies
     const posterCache = {};
-    [...hotMovies, ...badMovies].forEach(m => {
+    [...hotMovies, ...badMovies, ...requestedMovies].forEach(m => {
         if (!posterCache[m.title]) {
             posterCache[m.title] = fetchTmdbPoster(m.title);
         }
@@ -316,6 +321,7 @@ function sendMonthlyNewsletter() {
                 prevMonthName,
                 prevMonthYear,
                 monthMovies,
+                requestedMovies,
                 hotMovies,
                 goodMovies,
                 mehMovies,
@@ -378,12 +384,16 @@ function fetchTmdbPoster(title) {
 // ─────────────────────────────────────────────
 // buildEmailHtml — assembles the HTML email
 // ─────────────────────────────────────────────
-function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, hotMovies, goodMovies, mehMovies, badMovies, netScore, posterCache, newFeatures }) {
+function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, requestedMovies, hotMovies, goodMovies, mehMovies, badMovies, netScore, posterCache, newFeatures }) {
 
     const scoreColor = netScore >= 0 ? '#27ae60' : '#e74c3c';
 
-    // Helper: render a poster card for hot/bad sections
-    function posterCard(movie) {
+    function escapeHtml(str) {
+        return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // Helper: render a poster card for hot/bad/requests sections
+    function posterCard(movie, showRequested) {
         const poster = posterCache[movie.title];
         const imgHtml = poster
             ? `<img src="${poster}" alt="${escapeHtml(movie.title)}" width="120" style="border-radius:6px;display:block;margin:0 auto 10px;">`
@@ -393,6 +403,7 @@ function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, 
             ${imgHtml}
             <div style="font-size:14px;font-weight:600;color:#2c3e50;margin-bottom:6px;">${escapeHtml(movie.title)}</div>
             ${movie.notes ? `<div style="font-size:13px;color:#555;line-height:1.5;font-style:italic;">${escapeHtml(movie.notes)}</div>` : ''}
+            ${showRequested && movie.requestedBy ? `<div style="font-size:12px;color:#764ba2;margin-top:6px;font-style:italic;">Requested by ${escapeHtml(movie.requestedBy)}</div>` : ''}
         </td>`;
     }
 
@@ -415,7 +426,7 @@ function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, 
     <tr><td style="padding:24px 0 8px;">
         <h2 style="margin:0 0 16px;font-size:18px;color:#2c3e50;border-bottom:2px solid #667eea;padding-bottom:8px;">What's Hot</h2>
         <table style="width:100%;border-collapse:collapse;"><tr>
-            ${hotMovies.map(posterCard).join('')}
+            ${hotMovies.map(m => posterCard(m, false)).join('')}
         </tr></table>
     </td></tr>`;
 
@@ -435,7 +446,15 @@ function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, 
     <tr><td style="padding:16px 0 8px;">
         <h2 style="margin:0 0 16px;font-size:18px;color:#2c3e50;border-bottom:2px solid #e74c3c;padding-bottom:8px;">What's Not</h2>
         <table style="width:100%;border-collapse:collapse;"><tr>
-            ${badMovies.map(posterCard).join('')}
+            ${badMovies.map(m => posterCard(m, false)).join('')}
+        </tr></table>
+    </td></tr>`;
+
+    const requestsSection = (!requestedMovies || requestedMovies.length === 0) ? '' : `
+    <tr><td style="padding:24px 0 8px;">
+        <h2 style="margin:0 0 16px;font-size:18px;color:#2c3e50;border-bottom:2px solid #764ba2;padding-bottom:8px;">Requests</h2>
+        <table style="width:100%;border-collapse:collapse;"><tr>
+            ${requestedMovies.map(m => posterCard(m, true)).join('')}
         </tr></table>
     </td></tr>`;
 
@@ -479,6 +498,7 @@ function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, 
         <p style="margin:0 0 24px;font-size:15px;color:#444;line-height:1.6;">${monthMovies.length === 0 ? 'A quiet month — nothing new to report.' : `Josh watched ${monthMovies.length} movie${monthMovies.length !== 1 ? 's' : ''} last month with a net score of <strong style="color:${scoreColor};">${netScore}</strong>.`}</p>
         <table style="width:100%;border-collapse:collapse;">
             ${newFeaturesSection}
+            ${requestsSection}
             ${hotSection}
             ${goodSection}
             ${mehSection}
