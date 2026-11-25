@@ -349,7 +349,7 @@ function getNewFeatures(spreadsheet) {
     const sheet = spreadsheet.getSheetByName('Newsletter');
     if (!sheet) return [];
 
-    const rows = sheet.getDataRange().getValues();
+    const rows = sheet.getDataRange().getValues().slice(1);
     const features = [];
 
     rows.forEach(row => {
