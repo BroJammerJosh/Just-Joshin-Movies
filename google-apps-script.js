@@ -354,7 +354,7 @@ function getNewFeatures(spreadsheet) {
 
     rows.forEach(row => {
         const type = (row[0] || '').toString().trim().toLowerCase();
-        if (type === 'new feature') {
+        if (type === 'new feature' || type === 'announcement') {
             const title = (row[1] || '').toString().trim();
             const note = (row[2] || '').toString().trim();
             if (title) {
@@ -460,7 +460,7 @@ function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, 
 
     const newFeaturesSection = (!newFeatures || newFeatures.length === 0) ? '' : `
     <tr><td style="padding:24px 0 8px;">
-        <h2 style="margin:0 0 16px;font-size:18px;color:#2c3e50;border-bottom:2px solid #764ba2;padding-bottom:8px;">New Features</h2>
+        <h2 style="margin:0 0 16px;font-size:18px;color:#2c3e50;border-bottom:2px solid #764ba2;padding-bottom:8px;">New Features and Announcements</h2>
         <table style="width:100%;border-collapse:collapse;">
             ${newFeatures.map(f => `<tr>
                 <td style="padding:8px 0;border-bottom:1px solid #f1f3f4;">
