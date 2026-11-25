@@ -4,7 +4,7 @@
 const SHEET_ID = '11G0R-hSglako-mA-piAYWWGnY9Ql_K-R7SxbnNtMvIc';
 const TMDB_API_KEY = 'b4ba32fa646c73c4d65e7655af34b8be';
 const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p/w342';
-const SITE_URL = 'https://brojammerjosh.github.io/Just-Joshin-Movies/';
+const SITE_URL = 'https://www.justjoshinmovies.com/';
 
 // ─────────────────────────────────────────────
 // doPost — handles movie adds AND subscriber signups
