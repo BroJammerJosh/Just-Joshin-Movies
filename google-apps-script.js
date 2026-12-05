@@ -569,6 +569,191 @@ function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, 
 }
 
 // ─────────────────────────────────────────────
+// sendYearInReview — manually triggered year-end summary newsletter
+// ─────────────────────────────────────────────
+function sendYearInReview() {
+    const spreadsheet = SpreadsheetApp.openById(SHEET_ID);
+
+    // Get subscribers
+    const subSheet = spreadsheet.getSheetByName('Subscribers');
+    if (!subSheet) { Logger.log('No Subscribers sheet found.'); return; }
+    const subscribers = subSheet.getDataRange().getValues().slice(1)
+        .filter(row => row[1] && row[1].toString().trim() !== '');
+    if (subscribers.length === 0) { Logger.log('No subscribers found.'); return; }
+
+    // Use current year
+    const year = new Date().getFullYear();
+    const yearSheet = spreadsheet.getSheetByName(year.toString());
+    const allMovies = [];
+
+    if (yearSheet) {
+        yearSheet.getDataRange().getValues().slice(1).forEach(row => {
+            if (!row[0]) return;
+            allMovies.push({
+                title: row[0].toString().trim(),
+                score: parseInt(row[1]) || 0,
+                notes: row[2] ? row[2].toString().trim() : '',
+                requestedBy: row[4] ? row[4].toString().trim() : ''
+            });
+        });
+    }
+
+    // Tally scores
+    const total = allMovies.length;
+    const count2  = allMovies.filter(m => m.score === 2).length;
+    const count1  = allMovies.filter(m => m.score === 1).length;
+    const count0  = allMovies.filter(m => m.score === 0).length;
+    const countN1 = allMovies.filter(m => m.score === -1).length;
+    const netScore = allMovies.reduce((sum, m) => sum + m.score, 0);
+
+    // Fetch posters for score 2 and -1 movies
+    const posterCache = {};
+    allMovies.filter(m => m.score === 2 || m.score === -1).forEach(m => {
+        if (!posterCache[m.title]) posterCache[m.title] = fetchTmdbPoster(m.title);
+    });
+
+    subscribers.forEach(row => {
+        const firstName = row[0].toString().trim();
+        const email = row[1].toString().trim();
+        try {
+            const html = buildYearInReviewHtml({
+                firstName, year, total,
+                count2, count1, count0, countN1, netScore,
+                allMovies, posterCache,
+                subscriberEmail: email
+            });
+            GmailApp.sendEmail(email, `The Joshening - ${year}: A Year in Review`, '', {
+                htmlBody: html,
+                name: "Just Joshin' at the Movies"
+            });
+            Logger.log(`Sent year in review to ${email}`);
+        } catch (err) {
+            Logger.log(`Failed to send to ${email}: ${err}`);
+        }
+    });
+
+    Logger.log(`Year in review sent to ${subscribers.length} subscriber(s).`);
+}
+
+function buildYearInReviewHtml({ firstName, year, total, count2, count1, count0, countN1, netScore, allMovies, posterCache, subscriberEmail }) {
+    const scoreColor = netScore >= 0 ? '#27ae60' : '#e74c3c';
+
+    function escapeHtml(str) {
+        return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function posterCard(movie) {
+        const poster = posterCache[movie.title];
+        const imgHtml = poster
+            ? `<img src="${poster}" alt="${escapeHtml(movie.title)}" width="120" style="border-radius:6px;display:block;margin:0 auto 10px;">`
+            : '';
+        return `
+        <td style="text-align:center;vertical-align:top;padding:0 16px 24px;width:160px;">
+            ${imgHtml}
+            <div style="font-size:14px;font-weight:600;color:#2c3e50;margin-bottom:4px;">${escapeHtml(movie.title)}</div>
+            ${movie.notes ? `<div style="font-size:13px;color:#555;line-height:1.5;font-style:italic;">${escapeHtml(movie.notes)}</div>` : ''}
+        </td>`;
+    }
+
+    const hotMovies = allMovies.filter(m => m.score === 2);
+    const badMovies = allMovies.filter(m => m.score === -1);
+
+    const hotSection = hotMovies.length === 0 ? '' : `
+    <tr><td style="padding:24px 0 8px;">
+        <h2 style="margin:0 0 16px;font-size:18px;color:#2c3e50;border-bottom:2px solid #667eea;padding-bottom:8px;">The Best of ${year}</h2>
+        <table style="width:100%;border-collapse:collapse;"><tr>
+            ${hotMovies.map(posterCard).join('')}
+        </tr></table>
+    </td></tr>`;
+
+    const badSection = badMovies.length === 0 ? '' : `
+    <tr><td style="padding:16px 0 8px;">
+        <h2 style="margin:0 0 16px;font-size:18px;color:#2c3e50;border-bottom:2px solid #e74c3c;padding-bottom:8px;">The Worst of ${year}</h2>
+        <table style="width:100%;border-collapse:collapse;"><tr>
+            ${badMovies.map(posterCard).join('')}
+        </tr></table>
+    </td></tr>`;
+
+    const unsubscribeNote = `<tr><td style="padding:24px 0 0;text-align:center;font-size:12px;color:#aaa;">
+        You're receiving this because you signed up at <a href="${SITE_URL}" style="color:#667eea;">${SITE_URL}</a>.<br>
+        <a href="https://script.google.com/macros/s/AKfycbzR_o8AXukODSdmk7t4XNdKcaujboBWlspoqcuYBi7I8KgozKE37wVmfcpVJR-t2FuNNA/exec?action=unsubscribe&email=${encodeURIComponent(subscriberEmail || '')}" style="color:#aaa;">Unsubscribe</a>
+    </td></tr>`;
+
+    return `
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#f4f4f8;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f8;padding:32px 0;">
+<tr><td align="center">
+<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:white;border-radius:12px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">
+
+    <tr><td style="background:linear-gradient(135deg,#2c3e50,#34495e);padding:32px 40px;text-align:center;">
+        <h1 style="margin:0 0 6px;font-size:24px;"><a href="${SITE_URL}" style="color:white;text-decoration:none;">Just Joshin' at the Movies</a></h1>
+        <p style="margin:0;color:rgba(255,255,255,0.85);font-size:14px;">${year}: A Year in Review</p>
+    </td></tr>
+
+    <tr><td style="padding:32px 40px 0;">
+
+        <p style="margin:0 0 20px;font-size:15px;color:#444;">Hey ${escapeHtml(firstName)},</p>
+        <p style="margin:0 0 24px;font-size:15px;color:#444;line-height:1.6;">Here's your <strong>Year in Review</strong> from The Joshening. ${year} is in the books — here's how it all shook out.</p>
+
+        <!-- Year totals -->
+        <table style="width:100%;border-collapse:collapse;background:#f8f9fa;border-radius:8px;overflow:hidden;margin-bottom:28px;">
+            <tr><td colspan="2" style="padding:12px 16px 8px;font-weight:700;font-size:15px;color:#2c3e50;border-bottom:2px solid #667eea;">${year} By the Numbers</td></tr>
+            <tr>
+                <td style="padding:10px 16px;font-size:14px;color:#555;border-bottom:1px solid #e9ecef;">Movies Watched</td>
+                <td style="padding:10px 16px;font-size:14px;font-weight:700;color:#2c3e50;text-align:right;border-bottom:1px solid #e9ecef;">${total}</td>
+            </tr>
+            <tr>
+                <td style="padding:10px 16px;font-size:14px;color:#555;border-bottom:1px solid #e9ecef;">Net Score</td>
+                <td style="padding:10px 16px;font-size:14px;font-weight:700;color:${scoreColor};text-align:right;border-bottom:1px solid #e9ecef;">${netScore}</td>
+            </tr>
+            <tr>
+                <td style="padding:10px 16px;font-size:14px;color:#555;border-bottom:1px solid #e9ecef;">Score 2 (Must Watch)</td>
+                <td style="padding:10px 16px;font-size:14px;font-weight:700;color:#27ae60;text-align:right;border-bottom:1px solid #e9ecef;">${count2}</td>
+            </tr>
+            <tr>
+                <td style="padding:10px 16px;font-size:14px;color:#555;border-bottom:1px solid #e9ecef;">Score 1 (Worth Watching)</td>
+                <td style="padding:10px 16px;font-size:14px;font-weight:700;color:#5cb85c;text-align:right;border-bottom:1px solid #e9ecef;">${count1}</td>
+            </tr>
+            <tr>
+                <td style="padding:10px 16px;font-size:14px;color:#555;border-bottom:1px solid #e9ecef;">Score 0 (Take It or Leave It)</td>
+                <td style="padding:10px 16px;font-size:14px;font-weight:700;color:#f0ad4e;text-align:right;border-bottom:1px solid #e9ecef;">${count0}</td>
+            </tr>
+            <tr>
+                <td style="padding:10px 16px;font-size:14px;color:#555;">Score -1 (Skip It)</td>
+                <td style="padding:10px 16px;font-size:14px;font-weight:700;color:#d9534f;text-align:right;">${countN1}</td>
+            </tr>
+        </table>
+
+        <table style="width:100%;border-collapse:collapse;">
+
+            <!-- A Special Note from Josh -->
+            <tr><td style="padding:0 0 24px;">
+                <h2 style="margin:0 0 16px;font-size:18px;color:#2c3e50;border-bottom:2px solid #764ba2;padding-bottom:8px;">A Special Note from Josh</h2>
+                <p style="font-size:15px;color:#444;line-height:1.6;font-style:italic;">[Placeholder — Josh's personal note for the year goes here.]</p>
+            </td></tr>
+
+            ${hotSection}
+            ${badSection}
+            ${unsubscribeNote}
+
+        </table>
+    </td></tr>
+
+    <tr><td style="padding:24px 40px;text-align:center;background:#f8f9fa;border-top:1px solid #e9ecef;">
+        <a href="${SITE_URL}" style="color:#667eea;font-size:13px;text-decoration:none;">Visit the full site →</a>
+    </td></tr>
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+}
+
+// ─────────────────────────────────────────────
 // setupMonthlyTrigger — run this ONCE manually to install the trigger
 // ─────────────────────────────────────────────
 function setupMonthlyTrigger() {
