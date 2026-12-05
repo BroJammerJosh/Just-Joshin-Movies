@@ -652,6 +652,8 @@ class MovieTracker {
                 <h3 class="dist-title">Top Genres</h3>
                 ${genreRows}
             </div>`;
+
+        const distRows = [
             { label: 'Score 2', key: '2', color: '#28a745' },
             { label: 'Score 1', key: '1', color: '#5cb85c' },
             { label: 'Score 0', key: '0', color: '#f0ad4e' },
