@@ -89,6 +89,89 @@ class MovieTracker {
 
         // Movie requests
         this.setupRequests();
+
+        // Install app banner
+        this.setupInstallBanner();
+    }
+
+    setupInstallBanner() {
+        // Don't show if already running as installed PWA
+        if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) return;
+
+        // Don't show if user already dismissed it
+        if (localStorage.getItem('installBannerDismissed')) return;
+
+        // Don't show on desktop
+        if (window.innerWidth > 768) return;
+
+        const banner = document.getElementById('installBanner');
+        const howBtn = document.getElementById('installHowBtn');
+        const closeBtn = document.getElementById('installCloseBtn');
+        const modal = document.getElementById('installModal');
+        const modalClose = document.getElementById('installModalClose');
+        const instructions = document.getElementById('installInstructions');
+
+        // Detect device
+        const ua = navigator.userAgent;
+        const isIOS = /iphone|ipad|ipod/i.test(ua);
+        const isAndroid = /android/i.test(ua);
+
+        // Build instructions based on device
+        if (isIOS) {
+            instructions.innerHTML = `
+                <p>To add Just Joshin' to your iPhone home screen:</p>
+                <ol>
+                    <li>Tap the <span class="install-icon">Share</span> button at the bottom of your browser (the box with an arrow pointing up)</li>
+                    <li>Scroll down and tap <span class="install-icon">Add to Home Screen</span></li>
+                    <li>Tap <span class="install-icon">Add</span> in the top right corner</li>
+                </ol>
+                <p style="margin-top:12px;font-size:0.85rem;color:#888;">The app will appear on your home screen and open without the browser toolbar.</p>`;
+        } else if (isAndroid) {
+            instructions.innerHTML = `
+                <p>To add Just Joshin' to your Android home screen:</p>
+                <ol>
+                    <li>Tap the <span class="install-icon">⋮</span> menu in the top right of your browser</li>
+                    <li>Tap <span class="install-icon">Add to Home screen</span></li>
+                    <li>Tap <span class="install-icon">Add</span> to confirm</li>
+                </ol>
+                <p style="margin-top:12px;font-size:0.85rem;color:#888;">The app will appear on your home screen and open without the browser toolbar.</p>`;
+        } else {
+            instructions.innerHTML = `
+                <p>To add Just Joshin' to your home screen, use your browser's menu and look for <span class="install-icon">Add to Home Screen</span> or <span class="install-icon">Install App</span>.</p>`;
+        }
+
+        // Show after short delay
+        const delay = 3000 + Math.random() * 4000; // 3–7 seconds
+        setTimeout(() => {
+            banner.hidden = false;
+        }, delay);
+
+        // How button — close banner, open modal
+        howBtn.addEventListener('click', () => {
+            banner.hidden = true;
+            modal.hidden = false;
+            document.body.classList.add('modal-open');
+        });
+
+        // Close banner
+        closeBtn.addEventListener('click', () => {
+            banner.hidden = true;
+            localStorage.setItem('installBannerDismissed', '1');
+        });
+
+        // Close modal
+        const closeModal = () => {
+            modal.hidden = true;
+            document.body.classList.remove('modal-open');
+        };
+
+        modalClose.addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeModal();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.hidden) closeModal();
+        });
     }
 
     setupSignup() {

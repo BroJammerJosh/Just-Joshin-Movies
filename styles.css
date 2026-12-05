@@ -1020,3 +1020,116 @@ img.movie-poster:not(.movie-poster--placeholder) {
     font-style: italic;
     margin-top: 3px;
 }
+
+/* ── Install app banner ── */
+.install-banner {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 900;
+    background: white;
+    border-top: 2px solid #667eea;
+    box-shadow: 0 -4px 16px rgba(0,0,0,0.12);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    animation: slideUp 0.3s ease;
+}
+
+.install-banner[hidden] {
+    display: none;
+}
+
+@keyframes slideUp {
+    from { transform: translateY(100%); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+}
+
+.install-banner__text {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.install-banner__text strong {
+    font-size: 0.95rem;
+    color: #2c3e50;
+}
+
+.install-banner__text span {
+    font-size: 0.8rem;
+    color: #666;
+}
+
+.install-banner__how {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: none;
+    white-space: nowrap;
+    transition: opacity 0.15s;
+}
+
+.install-banner__how:hover {
+    opacity: 0.85;
+    transform: none;
+}
+
+.install-banner__close {
+    background: none;
+    border: none;
+    box-shadow: none;
+    font-size: 1.3rem;
+    color: #aaa;
+    cursor: pointer;
+    padding: 4px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.install-banner__close:hover {
+    color: #555;
+    transform: none;
+    background: none;
+}
+
+/* ── Install instructions ── */
+.install-instructions {
+    margin-top: 16px;
+    font-size: 0.95rem;
+    color: #444;
+    line-height: 1.8;
+}
+
+.install-instructions ol {
+    padding-left: 20px;
+    margin: 12px 0 0;
+}
+
+.install-instructions li {
+    margin-bottom: 10px;
+}
+
+.install-instructions .install-icon {
+    display: inline-block;
+    background: #f1f3f4;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #2c3e50;
+    white-space: nowrap;
+}
+
+/* Only show install banner on mobile */
+@media (min-width: 769px) {
+    .install-banner { display: none !important; }
+}
