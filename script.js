@@ -81,6 +81,9 @@ class MovieTracker {
         // Poster hover preview and click modal
         this.setupPosterInteractions();
 
+        // Dark mode toggle
+        this.setupDarkMode();
+
         // Synopsis popup
         this.setupSynopsisModal();
 
@@ -406,6 +409,20 @@ class MovieTracker {
         });
     }
 
+    setupDarkMode() {
+        const btn = document.getElementById('darkModeToggle');
+        const isDark = localStorage.getItem('darkMode') === '1';
+        if (isDark) {
+            document.body.classList.add('dark-mode');
+            btn.textContent = '🌙';
+        }
+        btn.addEventListener('click', () => {
+            const dark = document.body.classList.toggle('dark-mode');
+            btn.textContent = dark ? '🌙' : '☀️';
+            localStorage.setItem('darkMode', dark ? '1' : '0');
+        });
+    }
+
     setupSynopsisModal() {
         const modal = document.getElementById('synopsisModal');
         const modalText = document.getElementById('synopsisText');
@@ -575,6 +592,31 @@ class MovieTracker {
             if (score < worstYear[1]) worstYear = [year, score];
         });
 
+        // Score distribution
+        const counts = { '2': 0, '1': 0, '0': 0, '-1': 0 };
+        this.movies.forEach(m => {
+            const key = String(m.score);
+            if (counts.hasOwnProperty(key)) counts[key]++;
+        });
+
+        const distRows = [
+            { label: 'Score 2', key: '2', color: '#28a745' },
+            { label: 'Score 1', key: '1', color: '#5cb85c' },
+            { label: 'Score 0', key: '0', color: '#f0ad4e' },
+            { label: 'Score -1', key: '-1', color: '#d9534f' }
+        ].map(({ label, key, color }) => {
+            const count = counts[key];
+            const pct = totalMovies > 0 ? Math.round((count / totalMovies) * 100) : 0;
+            return `
+            <div class="dist-row">
+                <span class="dist-label">${label}</span>
+                <div class="dist-bar-wrap">
+                    <div class="dist-bar" style="width:${pct}%;background:${color};"></div>
+                </div>
+                <span class="dist-count">${count} <span class="dist-pct">(${pct}%)</span></span>
+            </div>`;
+        }).join('');
+
         statsBody.innerHTML = `
             <table class="lifetime-stats-table">
                 <tr>
@@ -594,6 +636,10 @@ class MovieTracker {
                     <td class="lifetime-stats-table__value">${worstYear[0]} (<span class="score-value negative">${worstYear[1]}</span>)</td>
                 </tr>
             </table>
+            <div class="dist-section">
+                <h3 class="dist-title">Score Distribution</h3>
+                ${distRows}
+            </div>
         `;
     }
 

@@ -23,6 +23,10 @@ function doPost(e) {
             return handleRequest(spreadsheet, data);
         }
 
+        if (data.action === 'unsubscribe') {
+            return handleUnsubscribe(spreadsheet, data);
+        }
+
         // Default: add a movie (legacy behavior)
         const movieDate = new Date(data.date);
         const year = data.year || movieDate.getFullYear();
@@ -188,11 +192,55 @@ function handleRequest(spreadsheet, data) {
 }
 
 // ─────────────────────────────────────────────
+// handleUnsubscribe — removes subscriber by email
+// ─────────────────────────────────────────────
+function handleUnsubscribe(spreadsheet, data) {
+    const email = (data.email || '').toString().trim().toLowerCase();
+    if (!email) return jsonResponse({ success: false, error: 'Missing email' });
+
+    const subSheet = spreadsheet.getSheetByName('Subscribers');
+    if (!subSheet) return jsonResponse({ success: false, error: 'No subscribers sheet' });
+
+    const rows = subSheet.getDataRange().getValues();
+    for (let i = rows.length - 1; i >= 1; i--) {
+        if (rows[i][1] && rows[i][1].toString().toLowerCase() === email) {
+            subSheet.deleteRow(i + 1);
+            return jsonResponse({ success: true });
+        }
+    }
+
+    return jsonResponse({ success: false, error: 'Email not found' });
+}
+
+// ─────────────────────────────────────────────
 // doGet — returns movies and awards data
 // ─────────────────────────────────────────────
 function doGet(e) {
     try {
         const spreadsheet = SpreadsheetApp.openById(SHEET_ID);
+
+        // Handle unsubscribe via GET link in email
+        if (e && e.parameter && e.parameter.action === 'unsubscribe') {
+            const email = (e.parameter.email || '').trim().toLowerCase();
+            if (email) {
+                const subSheet = spreadsheet.getSheetByName('Subscribers');
+                if (subSheet) {
+                    const rows = subSheet.getDataRange().getValues();
+                    for (let i = rows.length - 1; i >= 1; i--) {
+                        if (rows[i][1] && rows[i][1].toString().toLowerCase() === email) {
+                            subSheet.deleteRow(i + 1);
+                            break;
+                        }
+                    }
+                }
+            }
+            return HtmlService.createHtmlOutput(`
+                <html><body style="font-family:sans-serif;text-align:center;padding:60px 20px;">
+                    <h2>You've been unsubscribed.</h2>
+                    <p style="color:#666;">You'll no longer receive emails from The Joshening.</p>
+                    <p><a href="${SITE_URL}" style="color:#667eea;">Visit the site</a></p>
+                </body></html>`);
+        }
         const sheets = spreadsheet.getSheets();
         const allMovies = [];
         const allAwards = [];
@@ -328,7 +376,8 @@ function sendMonthlyNewsletter() {
                 badMovies,
                 netScore,
                 posterCache,
-                newFeatures
+                newFeatures,
+                subscriberEmail: email
             });
 
             GmailApp.sendEmail(email, `The Joshening - ${prevMonthName} Edition`, '', {
@@ -384,7 +433,7 @@ function fetchTmdbPoster(title) {
 // ─────────────────────────────────────────────
 // buildEmailHtml — assembles the HTML email
 // ─────────────────────────────────────────────
-function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, requestedMovies, hotMovies, goodMovies, mehMovies, badMovies, netScore, posterCache, newFeatures }) {
+function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, requestedMovies, hotMovies, goodMovies, mehMovies, badMovies, netScore, posterCache, newFeatures, subscriberEmail }) {
 
     const scoreColor = netScore >= 0 ? '#27ae60' : '#e74c3c';
 
@@ -472,8 +521,8 @@ function buildEmailHtml({ firstName, prevMonthName, prevMonthYear, monthMovies, 
     </td></tr>`;
 
     const unsubscribeNote = `<tr><td style="padding:24px 0 0;text-align:center;font-size:12px;color:#aaa;">
-        You're receiving this because you signed up at <a href="${SITE_URL}" style="color:#667eea;">${SITE_URL}</a>.
-        To unsubscribe, reply to this email with "unsubscribe" in the subject line.
+        You're receiving this because you signed up at <a href="${SITE_URL}" style="color:#667eea;">${SITE_URL}</a>.<br>
+        <a href="https://script.google.com/macros/s/AKfycbzR_o8AXukODSdmk7t4XNdKcaujboBWlspoqcuYBi7I8KgozKE37wVmfcpVJR-t2FuNNA/exec?action=unsubscribe&email=${encodeURIComponent(subscriberEmail || '')}" style="color:#aaa;">Unsubscribe</a>
     </td></tr>`;
 
     return `
