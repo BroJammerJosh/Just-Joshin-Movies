@@ -118,12 +118,17 @@ class MovieTracker {
 
         // Build instructions based on device
         if (isIOS) {
+            const isChrome = /CriOS/i.test(ua);
+            const shareLocation = isChrome
+                ? 'top right of your browser (the box with an arrow pointing up)'
+                : 'bottom of your browser (the box with an arrow pointing up)';
             instructions.innerHTML = `
                 <p>To add Just Joshin' to your iPhone home screen:</p>
                 <ol>
-                    <li>Tap the <span class="install-icon">Share</span> button at the bottom of your browser (the box with an arrow pointing up)</li>
+                    <li>Tap the <span class="install-icon">Share</span> button at the ${shareLocation}</li>
                     <li>Scroll down and tap <span class="install-icon">Add to Home Screen</span></li>
                     <li>Tap <span class="install-icon">Add</span> in the top right corner</li>
+                    <li>When prompted, select <span class="install-icon">Open as Web App</span></li>
                 </ol>
                 <p style="margin-top:12px;font-size:0.85rem;color:#888;">The app will appear on your home screen and open without the browser toolbar.</p>`;
         } else if (isAndroid) {
@@ -133,6 +138,7 @@ class MovieTracker {
                     <li>Tap the <span class="install-icon">⋮</span> menu in the top right of your browser</li>
                     <li>Tap <span class="install-icon">Add to Home screen</span></li>
                     <li>Tap <span class="install-icon">Add</span> to confirm</li>
+                    <li>When prompted, select <span class="install-icon">Open as Web App</span></li>
                 </ol>
                 <p style="margin-top:12px;font-size:0.85rem;color:#888;">The app will appear on your home screen and open without the browser toolbar.</p>`;
         } else {
