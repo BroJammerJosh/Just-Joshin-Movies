@@ -2,7 +2,7 @@ const TMDB_API_KEY = 'b4ba32fa646c73c4d65e7655af34b8be';
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const TMDB_IMG_BASE = 'https://image.tmdb.org/t/p/w92';
 const POSTER_CACHE_KEY = 'tmdb_poster_cache';
-const POSTER_CACHE_VERSION = 4; // bump this to bust stale cache
+const POSTER_CACHE_VERSION = 5; // bump this to bust stale cache
 
 class MovieTracker {
     constructor() {
@@ -13,16 +13,22 @@ class MovieTracker {
         if (cacheVersion < POSTER_CACHE_VERSION) {
             localStorage.removeItem(POSTER_CACHE_KEY);
             localStorage.removeItem('tmdb_overview_cache');
+            localStorage.removeItem('tmdb_genre_cache');
+            localStorage.removeItem('tmdb_genre_map');
             localStorage.setItem('tmdb_poster_cache_version', String(POSTER_CACHE_VERSION));
         }
         this.posterCache = JSON.parse(localStorage.getItem(POSTER_CACHE_KEY)) || {};
         this.overviewCache = JSON.parse(localStorage.getItem('tmdb_overview_cache')) || {};
+        this.genreCache = JSON.parse(localStorage.getItem('tmdb_genre_cache')) || {};
+        this.genreMap = JSON.parse(localStorage.getItem('tmdb_genre_map')) || {};
         this.currentScore = null;
         this.init();
     }
 
     init() {
         this.setupEventListeners();
+        // Fetch genre map from TMDB if not cached
+        this.ensureGenreMap();
         // Render immediately from whatever is cached locally
         if (this.movies.length > 0) {
             this.displayMovies();
@@ -599,7 +605,53 @@ class MovieTracker {
             if (counts.hasOwnProperty(key)) counts[key]++;
         });
 
-        const distRows = [
+        // Genre distribution — count each genre across all movies
+        const genreCounts = {};
+        this.movies.forEach(m => {
+            const ids = this.genreCache[m.title] || [];
+            ids.forEach(id => {
+                const name = this.genreMap[id];
+                if (!name || name === 'TV Movie') return;
+                genreCounts[name] = (genreCounts[name] || 0) + 1;
+            });
+        });
+
+        // Group by count, sort descending, take top 3 tiers
+        const sortedGenres = Object.entries(genreCounts).sort((a, b) => b[1] - a[1]);
+        const topTiers = [];
+        let tiersFound = 0;
+        let lastCount = null;
+        for (const [name, count] of sortedGenres) {
+            if (count !== lastCount) {
+                if (tiersFound >= 3) break;
+                topTiers.push({ count, names: [] });
+                tiersFound++;
+                lastCount = count;
+            }
+            topTiers[topTiers.length - 1].names.push(name);
+        }
+
+        const rankLabels = ['Most Watched', 'Second Most', 'Third Most'];
+        const genreRows = topTiers.map(({ count, names }, i) => {
+            const pct = totalMovies > 0 ? Math.round((count / totalMovies) * 100) : 0;
+            return `
+            <div class="dist-row">
+                <span class="dist-label" style="width:90px;font-size:0.8rem;">${rankLabels[i] || ''}</span>
+                <div style="flex:1;">
+                    <div style="font-size:0.85rem;font-weight:600;color:var(--text-primary);margin-bottom:4px;">${names.join(', ')}</div>
+                    <div class="dist-bar-wrap">
+                        <div class="dist-bar" style="width:${pct}%;background:#667eea;"></div>
+                    </div>
+                </div>
+                <span class="dist-count">${pct}%</span>
+            </div>`;
+        }).join('');
+
+        const genreSection = sortedGenres.length === 0 ? '' : `
+            <div class="dist-section">
+                <h3 class="dist-title">Top Genres</h3>
+                ${genreRows}
+            </div>`;
             { label: 'Score 2', key: '2', color: '#28a745' },
             { label: 'Score 1', key: '1', color: '#5cb85c' },
             { label: 'Score 0', key: '0', color: '#f0ad4e' },
@@ -640,6 +692,7 @@ class MovieTracker {
                 <h3 class="dist-title">Score Distribution</h3>
                 ${distRows}
             </div>
+            ${genreSection}
         `;
     }
 
@@ -871,6 +924,28 @@ class MovieTracker {
         localStorage.setItem('tmdb_overview_cache', JSON.stringify(this.overviewCache));
     }
 
+    saveGenreCache() {
+        localStorage.setItem('tmdb_genre_cache', JSON.stringify(this.genreCache));
+    }
+
+    saveGenreMap() {
+        localStorage.setItem('tmdb_genre_map', JSON.stringify(this.genreMap));
+    }
+
+    async ensureGenreMap() {
+        if (Object.keys(this.genreMap).length > 0) return;
+        try {
+            const url = `${TMDB_BASE_URL}/genre/movie/list?api_key=${TMDB_API_KEY}`;
+            const response = await fetch(url);
+            if (!response.ok) return;
+            const data = await response.json();
+            data.genres.forEach(g => { this.genreMap[g.id] = g.name; });
+            this.saveGenreMap();
+        } catch (err) {
+            console.warn('TMDB: Failed to fetch genre map', err);
+        }
+    }
+
     async fetchPoster(title) {
         const cacheKey = title;
 
@@ -922,17 +997,22 @@ class MovieTracker {
             const posterPath = result?.poster_path || null;
             const posterUrl = posterPath ? `${TMDB_IMG_BASE}${posterPath}` : null;
             const overview = result?.overview || null;
+            const genreIds = result?.genre_ids || [];
             this.posterCache[cacheKey] = posterUrl;
             this.overviewCache[cacheKey] = overview;
+            this.genreCache[cacheKey] = genreIds;
             this.savePosterCache();
             this.saveOverviewCache();
+            this.saveGenreCache();
             return posterUrl;
         } catch (err) {
             console.warn(`TMDB: Fetch error for "${title}":`, err);
             this.posterCache[cacheKey] = null;
             this.overviewCache[cacheKey] = null;
+            this.genreCache[cacheKey] = [];
             this.savePosterCache();
             this.saveOverviewCache();
+            this.saveGenreCache();
             return null;
         }
     }
